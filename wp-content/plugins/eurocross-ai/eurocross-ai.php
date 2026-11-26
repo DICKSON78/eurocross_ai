@@ -1821,13 +1821,13 @@ class EuroCross_AI
 						<div class="eurocross-card" style="box-shadow:none;">
 							<h3 style="margin-top:0;color:var(--eurocross-primary);font-size:1rem;"><?php esc_html_e('API status', 'eurocross-ai'); ?></h3>
 							<?php
-		                    $status = isset($dashboard['health']['status']) ? $dashboard['health']['status'] : '';
-				    if ($status === '') {
-				        echo '<p class="eurocross-empty">'.esc_html__('No status was returned by the API.', 'eurocross-ai').'</p>';
-				    } else {
-				        echo '<p><span class="eurocross-badge eurocross-badge--active">'.eurocross_ai_render_api_value($status).'</span></p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-				    }
-				    ?>
+                            $status = isset($dashboard['health']['status']) ? $dashboard['health']['status'] : '';
+			    if ($status === '') {
+			        echo '<p class="eurocross-empty">'.esc_html__('No status was returned by the API.', 'eurocross-ai').'</p>';
+			    } else {
+			        echo '<p><span class="eurocross-badge eurocross-badge--active">'.eurocross_ai_render_api_value($status).'</span></p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			    }
+			    ?>
 						</div>
 
 						<div class="eurocross-card" style="box-shadow:none;">
@@ -1843,13 +1843,13 @@ class EuroCross_AI
 						<div class="eurocross-card" style="box-shadow:none;">
 							<h3 style="margin-top:0;color:var(--eurocross-primary);font-size:1rem;"><?php esc_html_e('Chatbot', 'eurocross-ai'); ?></h3>
 							<?php
-				            $chatbot_data = isset($dashboard['chatbot']['data']) && is_array($dashboard['chatbot']['data']) ? $dashboard['chatbot']['data'] : [];
-				    $is_configured = ! empty($chatbot_data['is_configured']);
-				    $is_included = ! empty($chatbot_data['included']);
-				    $plan_name = isset($chatbot_data['plan']) ? sanitize_text_field((string) $chatbot_data['plan']) : '';
-				    $rate_limit = isset($chatbot_data['rate_limit']) ? absint($chatbot_data['rate_limit']) : 0;
-				    $remaining = isset($chatbot_data['remaining']) ? absint($chatbot_data['remaining']) : 0;
-				    ?>
+			            $chatbot_data = isset($dashboard['chatbot']['data']) && is_array($dashboard['chatbot']['data']) ? $dashboard['chatbot']['data'] : [];
+			    $is_configured = ! empty($chatbot_data['is_configured']);
+			    $is_included = ! empty($chatbot_data['included']);
+			    $plan_name = isset($chatbot_data['plan']) ? sanitize_text_field((string) $chatbot_data['plan']) : '';
+			    $rate_limit = isset($chatbot_data['rate_limit']) ? absint($chatbot_data['rate_limit']) : 0;
+			    $remaining = isset($chatbot_data['remaining']) ? absint($chatbot_data['remaining']) : 0;
+			    ?>
 							<dl class="eurocross-data-list">
 								<dt><?php esc_html_e('Configured', 'eurocross-ai'); ?></dt>
 								<dd><?php echo $is_configured ? esc_html__('Yes', 'eurocross-ai') : esc_html__('No', 'eurocross-ai'); ?></dd>
@@ -1869,15 +1869,15 @@ class EuroCross_AI
 						<div class="eurocross-card" style="box-shadow:none;">
 							<h3 style="margin-top:0;color:var(--eurocross-primary);font-size:1rem;"><?php esc_html_e('Account & Usage', 'eurocross-ai'); ?></h3>
 							<?php
-				            if (! empty($dashboard['errors']['account'])) {
-				                echo '<p class="eurocross-empty">'.esc_html(sanitize_text_field((string) $dashboard['errors']['account'])).'</p>';
-				            } elseif (! empty($dashboard['account'])) {
-				                $account_response = isset($dashboard['account']['data']) && is_array($dashboard['account']['data']) ? $dashboard['account']['data'] : $dashboard['account'];
-				                $account = isset($account_response['account']) && is_array($account_response['account']) ? $account_response['account'] : $account_response;
-				                $usage = isset($account_response['usage']) && is_array($account_response['usage']) ? $account_response['usage'] : [];
-				                $providers = isset($account_response['providers']) && is_array($account_response['providers']) ? $account_response['providers'] : [];
-				                $trial = isset($account['trial']) && is_array($account['trial']) ? $account['trial'] : [];
-				                ?>
+			            if (! empty($dashboard['errors']['account'])) {
+			                echo '<p class="eurocross-empty">'.esc_html(sanitize_text_field((string) $dashboard['errors']['account'])).'</p>';
+			            } elseif (! empty($dashboard['account'])) {
+			                $account_response = isset($dashboard['account']['data']) && is_array($dashboard['account']['data']) ? $dashboard['account']['data'] : $dashboard['account'];
+			                $account = isset($account_response['account']) && is_array($account_response['account']) ? $account_response['account'] : $account_response;
+			                $usage = isset($account_response['usage']) && is_array($account_response['usage']) ? $account_response['usage'] : [];
+			                $providers = isset($account_response['providers']) && is_array($account_response['providers']) ? $account_response['providers'] : [];
+			                $trial = isset($account['trial']) && is_array($account['trial']) ? $account['trial'] : [];
+			                ?>
 								<dl class="eurocross-data-list">
 									<dt><?php esc_html_e('Plan', 'eurocross-ai'); ?></dt>
 									<dd><?php echo esc_html((string) ($account['plan_name'] ?? $account['plan'] ?? '—')); ?></dd>
@@ -1908,10 +1908,10 @@ class EuroCross_AI
 									<?php } ?>
 								</dl>
 								<?php
-				            } else {
-				                echo '<p class="eurocross-empty">'.esc_html__('No account data available.', 'eurocross-ai').'</p>';
-				            }
-				    ?>
+			            } else {
+			                echo '<p class="eurocross-empty">'.esc_html__('No account data available.', 'eurocross-ai').'</p>';
+			            }
+			    ?>
 						</div>
 					</div>
 				</section>
@@ -2746,64 +2746,71 @@ class EuroCross_AI
      */
     public function translate_frontend_gettext($translation, $text, $domain)
     {
-        if (! $this->should_translate_frontend() || ! is_string($translation) || trim($translation) === '') {
+        static $in_progress = false;
+        if ($in_progress || ! $this->should_translate_frontend() || ! is_string($translation) || trim($translation) === '') {
             return $translation;
         }
 
-        $text = is_string($text) ? trim($text) : '';
-        $domain = is_string($domain) ? $domain : '';
-        if ($text === '' || strlen($text) > 120) {
-            return $translation;
-        }
+        $in_progress = true;
+        try {
 
-        static $allow = null;
-        if ($allow === null) {
-            $allow = array_flip([
-                'Skip to content', 'Skip to content.', 'by', 'By', 'in', 'In', 'Read more', 'Continue reading',
-                'Search', 'Search…', 'Search...', 'Previous', 'Next', 'Page not found', 'Nothing found',
-                'No results found.', 'Leave a comment', 'Comments', 'Reply', 'Older posts', 'Newer posts',
-                'Add to cart', 'View cart', 'Checkout', 'Cart', 'My account', 'Shop', 'Product', 'Products',
-                'Subtotal', 'Total', 'Shipping', 'Tax', 'Discount', 'Coupon code', 'Apply coupon', 'Remove',
-                'Update cart', 'Proceed to checkout', 'Place order', 'Billing details', 'Shipping address',
-                'Payment method', 'Order summary', 'Your cart is currently empty.', 'Return to shop',
-                'No products found', 'Sale', 'Out of stock', 'In stock', 'Description', 'Reviews',
-                'Additional information', 'Related products', 'You may also like…', 'SKU', 'Category', 'Categories', 'Tags',
-            ]);
-        }
-
-        $allowed = isset($allow[$text]) || isset($allow[$translation]);
-        $shielded = $translation;
-        $placeholders = [];
-        if (! $allowed) {
-            $looksUi = strlen($text) <= 120
-                && preg_match('/[A-Za-z]/', $text)
-                && ! preg_match('/https?:\/\/|<[^>]+>|[{}\[\]$=\\\\|;]/', $text)
-                && ! preg_match('/^(wp_|wc_|woocommerce_|data-|aria-)/i', $text)
-                && ! preg_match('/[\r\n\t]{2,}/', $text);
-            if ($looksUi) {
-                $shielded = preg_replace_callback('/%(?:\d+\$)?[sd%]|\\{[a-zA-Z0-9_]+\\}/', function ($m) use (&$placeholders) {
-                    if ($m[0] === '%%') {
-                        return '%%';
-                    }
-                    $token = '__ECXPH'.count($placeholders).'__';
-                    $placeholders[$token] = $m[0];
-
-                    return $token;
-                }, (string) $translation);
-                $allowed = (bool) preg_match('/^[\p{L}\p{N}\s\.,:;!?\-–—()\'"\/%#&+@*_]+$/u', $shielded);
+            $text = is_string($text) ? trim($text) : '';
+            $domain = is_string($domain) ? $domain : '';
+            if ($text === '' || strlen($text) > 120) {
+                return $translation;
             }
-        }
 
-        if (! $allowed) {
-            return $translation;
-        }
+            static $allow = null;
+            if ($allow === null) {
+                $allow = array_flip([
+                    'Skip to content', 'Skip to content.', 'by', 'By', 'in', 'In', 'Read more', 'Continue reading',
+                    'Search', 'Search…', 'Search...', 'Previous', 'Next', 'Page not found', 'Nothing found',
+                    'No results found.', 'Leave a comment', 'Comments', 'Reply', 'Older posts', 'Newer posts',
+                    'Add to cart', 'View cart', 'Checkout', 'Cart', 'My account', 'Shop', 'Product', 'Products',
+                    'Subtotal', 'Total', 'Shipping', 'Tax', 'Discount', 'Coupon code', 'Apply coupon', 'Remove',
+                    'Update cart', 'Proceed to checkout', 'Place order', 'Billing details', 'Shipping address',
+                    'Payment method', 'Order summary', 'Your cart is currently empty.', 'Return to shop',
+                    'No products found', 'Sale', 'Out of stock', 'In stock', 'Description', 'Reviews',
+                    'Additional information', 'Related products', 'You may also like…', 'SKU', 'Category', 'Categories', 'Tags',
+                ]);
+            }
 
-        $translated = eurocross_ai_translate_text($shielded, $this->get_source_locale(), eurocross_ai_get_current_locale(), 'frontend_text');
-        if ($placeholders !== []) {
-            $translated = strtr((string) $translated, $placeholders);
-        }
+            $allowed = isset($allow[$text]) || isset($allow[$translation]);
+            $shielded = $translation;
+            $placeholders = [];
+            if (! $allowed) {
+                $looksUi = strlen($text) <= 120
+                    && preg_match('/[A-Za-z]/', $text)
+                    && ! preg_match('/https?:\/\/|<[^>]+>|[{}\[\]$=\\\\|;]/', $text)
+                    && ! preg_match('/^(wp_|wc_|woocommerce_|data-|aria-)/i', $text)
+                    && ! preg_match('/[\r\n\t]{2,}/', $text);
+                if ($looksUi) {
+                    $shielded = preg_replace_callback('/%(?:\d+\$)?[sd%]|\\{[a-zA-Z0-9_]+\\}/', function ($m) use (&$placeholders) {
+                        if ($m[0] === '%%') {
+                            return '%%';
+                        }
+                        $token = '__ECXPH'.count($placeholders).'__';
+                        $placeholders[$token] = $m[0];
 
-        return $translated;
+                        return $token;
+                    }, (string) $translation);
+                    $allowed = (bool) preg_match('/^[\p{L}\p{N}\s\.,:;!?\-–—()\'"\/%#&+@*_]+$/u', $shielded);
+                }
+            }
+
+            if (! $allowed) {
+                return $translation;
+            }
+
+            $translated = eurocross_ai_translate_text($shielded, $this->get_source_locale(), eurocross_ai_get_current_locale(), 'frontend_text');
+            if ($placeholders !== []) {
+                $translated = strtr((string) $translated, $placeholders);
+            }
+
+            return $translated;
+        } finally {
+            $in_progress = false;
+        }
     }
 
     /**
@@ -2818,51 +2825,58 @@ class EuroCross_AI
      */
     public function translate_frontend_ngettext($translation, $single, $plural, $number, $domain)
     {
-        if (! $this->should_translate_frontend() || ! is_string($translation) || trim($translation) === '') {
+        static $in_progress = false;
+        if ($in_progress || ! $this->should_translate_frontend() || ! is_string($translation) || trim($translation) === '') {
             return $translation;
         }
 
-        $single = is_string($single) ? trim($single) : '';
-        $plural = is_string($plural) ? trim($plural) : '';
-        $domain = is_string($domain) ? $domain : '';
-        $allowed = [
-            '%s item', '%s items', '%d item', '%d items',
-            '%s comment', '%s comments', '%1$s comment', '%1$s comments',
-            '%s review', '%s reviews', '%s product', '%s products',
-        ];
+        $in_progress = true;
+        try {
 
-        $isAllowed = in_array($single, $allowed, true) || in_array($plural, $allowed, true);
-        $shielded = $translation;
-        $placeholders = [];
-        if (! $isAllowed) {
-            $looksUi = strlen($single) <= 120 && strlen($plural) <= 120
-                && preg_match('/[A-Za-z]/', $single.$plural)
-                && ! preg_match('/https?:\/\/|<[^>]+>|[{}\[\]$=\\\\|;]/', $single.$plural)
-                && ! preg_match('/^(wp_|wc_|woocommerce_|data-|aria-)/i', $single.$plural);
-            if ($looksUi) {
-                $shielded = preg_replace_callback('/%(?:\d+\$)?[sd%]|\\{[a-zA-Z0-9_]+\\}/', function ($m) use (&$placeholders) {
-                    if ($m[0] === '%%') {
-                        return '%%';
-                    }
-                    $token = '__ECXPH'.count($placeholders).'__';
-                    $placeholders[$token] = $m[0];
+            $single = is_string($single) ? trim($single) : '';
+            $plural = is_string($plural) ? trim($plural) : '';
+            $domain = is_string($domain) ? $domain : '';
+            $allowed = [
+                '%s item', '%s items', '%d item', '%d items',
+                '%s comment', '%s comments', '%1$s comment', '%1$s comments',
+                '%s review', '%s reviews', '%s product', '%s products',
+            ];
 
-                    return $token;
-                }, (string) $translation);
-                $isAllowed = (bool) preg_match('/^[\p{L}\p{N}\s\.,:;!?\-–—()\'"\/%#&+@*_]+$/u', $shielded);
+            $isAllowed = in_array($single, $allowed, true) || in_array($plural, $allowed, true);
+            $shielded = $translation;
+            $placeholders = [];
+            if (! $isAllowed) {
+                $looksUi = strlen($single) <= 120 && strlen($plural) <= 120
+                    && preg_match('/[A-Za-z]/', $single.$plural)
+                    && ! preg_match('/https?:\/\/|<[^>]+>|[{}\[\]$=\\\\|;]/', $single.$plural)
+                    && ! preg_match('/^(wp_|wc_|woocommerce_|data-|aria-)/i', $single.$plural);
+                if ($looksUi) {
+                    $shielded = preg_replace_callback('/%(?:\d+\$)?[sd%]|\\{[a-zA-Z0-9_]+\\}/', function ($m) use (&$placeholders) {
+                        if ($m[0] === '%%') {
+                            return '%%';
+                        }
+                        $token = '__ECXPH'.count($placeholders).'__';
+                        $placeholders[$token] = $m[0];
+
+                        return $token;
+                    }, (string) $translation);
+                    $isAllowed = (bool) preg_match('/^[\p{L}\p{N}\s\.,:;!?\-–—()\'"\/%#&+@*_]+$/u', $shielded);
+                }
             }
-        }
 
-        if (! $isAllowed) {
-            return $translation;
-        }
+            if (! $isAllowed) {
+                return $translation;
+            }
 
-        $translated = eurocross_ai_translate_text($shielded, $this->get_source_locale(), eurocross_ai_get_current_locale(), 'frontend_text');
-        if ($placeholders !== []) {
-            $translated = strtr((string) $translated, $placeholders);
-        }
+            $translated = eurocross_ai_translate_text($shielded, $this->get_source_locale(), eurocross_ai_get_current_locale(), 'frontend_text');
+            if ($placeholders !== []) {
+                $translated = strtr((string) $translated, $placeholders);
+            }
 
-        return $translated;
+            return $translated;
+        } finally {
+            $in_progress = false;
+        }
     }
 
     /**
