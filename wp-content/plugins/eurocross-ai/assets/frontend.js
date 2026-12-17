@@ -119,16 +119,21 @@
 		persistLocale(target);
 
 		var url = window.location.href;
-		try {
-			var parsed = new URL(url, window.location.origin);
-			parsed.searchParams.set('eurocross_lang', target);
-			parsed.searchParams.delete('lang');
-			url = parsed.toString();
-		} catch (e) {
-			var separator = url.indexOf('?') === -1 ? '?' : '&';
-			url = url.replace(/([?&])(?:eurocross_lang|lang)=[^&#]*/g, '').replace(/[?&]$/, '');
-			separator = url.indexOf('?') === -1 ? '?' : '&';
-			url += separator + 'eurocross_lang=' + encodeURIComponent(target);
+		var serverUrls = config.languageUrls || {};
+		if (typeof serverUrls[target] === 'string' && serverUrls[target] !== '') {
+			url = serverUrls[target] + (window.location.hash || '');
+		} else {
+			try {
+				var parsed = new URL(url, window.location.origin);
+				parsed.searchParams.set('eurocross_lang', target);
+				parsed.searchParams.delete('lang');
+				url = parsed.toString();
+			} catch (e) {
+				var separator = url.indexOf('?') === -1 ? '?' : '&';
+				url = url.replace(/([?&])(?:eurocross_lang|lang)=[^&#]*/g, '').replace(/[?&]$/, '');
+				separator = url.indexOf('?') === -1 ? '?' : '&';
+				url += separator + 'eurocross_lang=' + encodeURIComponent(target);
+			}
 		}
 
 		if (!config.canEdit) {

@@ -102,6 +102,27 @@ class EuroCross_AI_API
     }
 
     /**
+     * POST /eurocross/translate/batch
+     *
+     * @param  array<int,string>  $texts  Texts to translate (at most 100).
+     * @param  string  $source_lang  Source language code.
+     * @param  string  $target_lang  Target language code.
+     * @return array|WP_Error
+     */
+    public function translate_batch($texts, $source_lang, $target_lang)
+    {
+        return $this->request(
+            'POST',
+            '/eurocross/translate/batch',
+            [
+                'texts' => array_values(array_map('strval', (array) $texts)),
+                'source_lang' => $this->base_language_code($source_lang, 'en'),
+                'target_lang' => (string) $target_lang,
+            ]
+        );
+    }
+
+    /**
      * GET /eurocross/translations
      *
      * @param  array<string,mixed>  $args  Supported filters: status, target_lang, source_type, per_page and page.

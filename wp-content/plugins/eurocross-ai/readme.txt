@@ -6,7 +6,7 @@ Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
 Requires Plugins: woocommerce
-Stable tag: 1.2.10
+Stable tag: 1.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -23,7 +23,10 @@ EuroCross AI connects your WooCommerce store to your EuroCross AI SaaS account. 
 * **Auto-translate on save (optional)** — queue product titles, descriptions and optional SEO fields for every target language when a WooCommerce product is created or updated. Disabled by default; a content fingerprint prevents duplicate jobs.
 * **Quota visibility** — the Translations screen shows real totals, per-language counts and the monthly word allowance returned by the API. Requests reserve words before work is queued and release them on failure or manual edit.
 * **SEO and slugs (optional)** — translated Yoast/Rank Math titles and descriptions are served for the active locale, and translated product slugs are applied to generated product links. Both options are disabled by default.
-* **Language switcher** — a widget and the `[eurocross_language_switcher]` shortcode render the languages actually returned by the API. Visitors can persist their choice in a cookie or local storage.
+* **Language switcher** — added automatically to your main navigation menu as a normal menu item that uses your theme's styles, or placed anywhere with the widget or the `[eurocross_language_switcher]` shortcode. It shows the languages actually returned by the API. Visitors can persist their choice in a cookie or local storage.
+* **SEO-friendly language URLs (optional)** — serve every language from its own folder, such as `/fr/product/shoe/`, with matching hreflang tags. Requires pretty permalinks. The original `?eurocross_lang=fr` links keep working and are redirected to the new URLs.
+* **Browser language detection (optional)** — send first-time visitors to the store language their browser prefers. It happens once, only for languages in your plan, never for search engines, and a visitor's own choice always wins. Disabled by default.
+* **Visual translation editor** — store managers can open any translated page, click **Edit translations** in the admin bar, and correct any AI translation in place. Saved edits always replace the AI translation.
 * **Chatbot (optional)** — the `[eurocross_chatbot]` shortcode posts messages to the REST chat endpoint, which calls the SaaS API server-side. Both the chatbot and public AI requests must be enabled.
 * **VAT and OSS (optional)** — add a VAT number field to checkout, validate numbers through VIES, request VAT treatment information from the API and display reverse-charge or OSS notes. This is informational only and is not tax or legal advice.
 * **Order emails** — translate order email subjects and content for recipients with a different active locale.
@@ -106,6 +109,17 @@ Uninstalling the plugin deletes its options, transients, cached translations, st
 
 == Changelog ==
 
+= 1.3.0 =
+* New: optional language folder URLs (`/fr/`, `/de/`) for better SEO, with automatic redirects from old `?eurocross_lang=` links.
+* New: optional one-time redirect of first-time visitors to their browser's preferred language.
+* New: visual translation editor on the storefront for store managers (admin bar > Edit translations).
+* New: the language switcher is added to your main navigation menu as a normal menu item with a dropdown, using your theme's own styles (classic and block themes). It can be turned off under Settings > Translation > Language menu.
+* Improved: text without any letters (prices, numbers, symbols, spaces) is no longer sent for translation.
+* Fixed: the WooCommerce header cart could show the previous language after switching languages. Each language now keeps its own cart cache and cart updates are requested in the page's language.
+* Fixed: the plugin now uses the languages chosen in the EuroCross dashboard instead of the first languages of the plan.
+* Faster pages: only the main content waits for translation while a page loads. Menus, buttons and other labels are translated in the background in batches (one request for up to 50 strings), and translations are cached for 30 days.
+* Improved: text that was already translated on a page is no longer sent for translation a second time, and internal WordPress/WooCommerce labels that visitors never see are no longer translated. This uses noticeably less of your monthly word allowance.
+
 = 1.2.10 =
 * Removed AI provider from dashboard and softened dashboard label typography.
 
@@ -181,6 +195,9 @@ Uninstalling the plugin deletes its options, transients, cached translations, st
 * Daily health sync, debug logging and complete uninstall cleanup.
 
 == Upgrade Notice ==
+
+= 1.3.0 =
+Adds SEO-friendly /fr/ language URLs, browser language detection and a visual translation editor. New URL and redirect options are off by default; enable them under EuroCross AI > Settings > Translation.
 
 = 1.2.0 =
 Review the new Translations screen and enable auto-translation or SEO/slug options only if you want them. All new translation options are disabled by default.

@@ -3,7 +3,7 @@
  * Plugin Name: EuroCross AI
  * Plugin URI: https://eurocross-ai.kadetech.online
  * Description: AI translation, language switching and EU VAT/OSS handling for WooCommerce, powered by the EuroCross AI SaaS API.
- * Version: 1.2.10
+ * Version: 1.3.0
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Requires Plugins: woocommerce
@@ -19,7 +19,7 @@ if (! defined('ABSPATH')) {
 }
 
 if (! defined('EUROCROSS_AI_VERSION')) {
-    define('EUROCROSS_AI_VERSION', '1.2.10');
+    define('EUROCROSS_AI_VERSION', '1.3.0');
 }
 if (! defined('EUROCROSS_AI_PLUGIN_FILE')) {
     define('EUROCROSS_AI_PLUGIN_FILE', __FILE__);
@@ -36,6 +36,12 @@ if (! defined('EUROCROSS_AI_TEXT_DOMAIN')) {
 if (! defined('EUROCROSS_AI_CRON_HOOK')) {
     define('EUROCROSS_AI_CRON_HOOK', 'eurocross_ai_daily_sync');
 }
+if (! defined('EUROCROSS_AI_BATCH_TRANSLATION_HOOK')) {
+    define('EUROCROSS_AI_BATCH_TRANSLATION_HOOK', 'eurocross_ai_process_translation_queue');
+}
+if (! defined('EUROCROSS_AI_TRANSLATION_QUEUE_LIMIT')) {
+    define('EUROCROSS_AI_TRANSLATION_QUEUE_LIMIT', 2000);
+}
 if (! defined('EUROCROSS_AI_PRODUCT_TRANSLATION_HOOK')) {
     define('EUROCROSS_AI_PRODUCT_TRANSLATION_HOOK', 'eurocross_ai_translate_product');
 }
@@ -44,6 +50,9 @@ require_once EUROCROSS_AI_PLUGIN_DIR.'includes/class-eurocross-api.php';
 require_once EUROCROSS_AI_PLUGIN_DIR.'includes/class-eurocross-rest.php';
 require_once EUROCROSS_AI_PLUGIN_DIR.'includes/class-eurocross-woocommerce.php';
 require_once EUROCROSS_AI_PLUGIN_DIR.'includes/class-eurocross-uninstall.php';
+require_once EUROCROSS_AI_PLUGIN_DIR.'includes/class-eurocross-language-urls.php';
+require_once EUROCROSS_AI_PLUGIN_DIR.'includes/class-eurocross-visual-editor.php';
+require_once EUROCROSS_AI_PLUGIN_DIR.'includes/class-eurocross-menu-switcher.php';
 
 /**
  * Return the default value for every plugin option.
@@ -71,6 +80,9 @@ function eurocross_ai_default_options()
         'eurocross_auto_translate_on_save' => 0,
         'eurocross_translate_seo' => 0,
         'eurocross_translate_slug' => 0,
+        'eurocross_url_mode' => 'query',
+        'eurocross_browser_redirect' => 0,
+        'eurocross_switcher_in_menu' => 1,
         'eurocross_debug' => 0,
     ];
 }
@@ -98,6 +110,17 @@ function eurocross_ai_get_option($key)
 function eurocross_ai_is_enabled($key)
 {
     return in_array((string) eurocross_ai_get_option($key), ['1', 'yes', 'true', 'on'], true);
+}
+
+/**
+ * Sanitize the language URL mode.
+ *
+ * @param  mixed  $value  Raw value.
+ * @return string
+ */
+function eurocross_ai_sanitize_url_mode($value)
+{
+    return $value === 'directory' ? 'directory' : 'query';
 }
 
 /**
@@ -340,11 +363,9 @@ function eurocross_ai_get_language_payload($force = false)
         $limit = max($limit, 10);
     }
 
-    if (! empty($allLanguages) && $limit > 0) {
-        $effective = array_slice($allLanguages, 0, $limit);
-        if (count($effective) >= count($languages)) {
-            $languages = $effective;
-        }
+    // The API returns the languages the store chose in its dashboard; only fall back to the first ones when it sends none.
+    if (empty($languages) && ! empty($allLanguages) && $limit > 0) {
+        $languages = array_slice($allLanguages, 0, $limit);
     }
 
     if (! isset($meta['limits']) || ! is_array($meta['limits'])) {
@@ -515,6 +536,10 @@ function eurocross_ai_get_current_locale()
         $request_locale = eurocross_ai_sanitize_language_code(sanitize_text_field(wp_unslash($_GET['lang']))); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Public locale switch.
     }
 
+    if ($request_locale === '' && class_exists('EuroCross_AI_Language_Urls')) {
+        $request_locale = EuroCross_AI_Language_Urls::path_locale();
+    }
+
     if ($request_locale !== '') {
         if (! headers_sent()) {
             setcookie('eurocross_locale', $request_locale, time() + YEAR_IN_SECONDS, COOKIEPATH ? COOKIEPATH : '/', COOKIE_DOMAIN, is_ssl(), false);
@@ -522,6 +547,16 @@ function eurocross_ai_get_current_locale()
         $_COOKIE['eurocross_locale'] = $request_locale;
 
         $resolved = $request_locale;
+
+        return $resolved;
+    }
+
+    // With /fr/ URLs, a page without a prefix is always the store language; only AJAX/REST calls use the cookie.
+    if (class_exists('EuroCross_AI_Language_Urls')
+        && EuroCross_AI_Language_Urls::is_directory_mode()
+        && ! is_admin()
+        && ! EuroCross_AI_Language_Urls::is_api_request()) {
+        $resolved = $default;
 
         return $resolved;
     }
@@ -550,7 +585,7 @@ function eurocross_ai_get_current_locale()
 }
 
 /**
- * Translate text through the API with a persistent cache and safe fallback.
+ * Translate text, preferring the store owner's own edits over the AI translation.
  *
  * @param  string  $text  Text to translate.
  * @param  string  $source  Source language code.
@@ -560,23 +595,77 @@ function eurocross_ai_get_current_locale()
  */
 function eurocross_ai_translate_text($text, $source, $target, $context = '')
 {
-    static $remote_calls = 0;
-
     if (! is_string($text) || $text === '' || $source === $target) {
         return $text;
     }
 
-    $cache_key = 'eurocross_translation_'.md5($text.'|'.$source.'|'.$target.'|'.$context);
+    // Whitespace, prices, numbers and symbols have nothing to translate; never spend AI quota on them.
+    if (! preg_match('/\p{L}/u', wp_strip_all_tags($text))) {
+        return $text;
+    }
+
+    // Block rendering re-reads text that the_title/the_content already translated; never translate our own output again.
+    static $produced = [];
+    $produced_key = eurocross_ai_translation_guard_key($text);
+    if ($produced_key !== '' && isset($produced[$target][$produced_key])) {
+        return $text;
+    }
+
+    $override = EuroCross_AI_Visual_Editor::override_for($text, $source, $target);
+    $translated = $override !== null ? $override : eurocross_ai_translate_text_remote($text, $source, $target, $context);
+
+    EuroCross_AI_Visual_Editor::record($text, (string) $translated, $source, $target, $override !== null);
+
+    if (is_string($translated) && $translated !== $text) {
+        $translated_key = eurocross_ai_translation_guard_key($translated);
+        if ($translated_key !== '') {
+            $produced[$target][$translated_key] = true;
+        }
+    }
+
+    return $translated;
+}
+
+/**
+ * Normalise text for the "already translated in this request" check: ignores surrounding
+ * whitespace and separators such as the " / " WooCommerce puts before breadcrumb items.
+ *
+ * @param  string  $text  Text.
+ * @return string
+ */
+function eurocross_ai_translation_guard_key($text)
+{
+    $plain = trim(preg_replace('/\s+/u', ' ', wp_strip_all_tags((string) $text)));
+
+    return (string) preg_replace('/^[\s\x{00A0}\/|›»·•–—\-:]+|[\s\x{00A0}\/|›»·•–—\-:]+$/u', '', $plain);
+}
+
+/**
+ * Translate text through the API with a persistent cache and safe fallback.
+ *
+ * @param  string  $text  Text to translate.
+ * @param  string  $source  Source language code.
+ * @param  string  $target  Target language code.
+ * @param  string  $context  Translation context.
+ * @return string
+ */
+function eurocross_ai_translate_text_remote($text, $source, $target, $context = '')
+{
+    if (! is_string($text) || $text === '' || $source === $target) {
+        return $text;
+    }
+
+    $cache_key = eurocross_ai_translation_cache_key($text, $source, $target, $context);
     $cached = get_transient($cache_key);
     if ($cached !== false && is_string($cached)) {
         return $cached;
     }
 
-    $fallback_cache_key = 'eurocross_translation_'.md5($text.'|'.$source.'|'.$target.'|frontend_text');
+    $fallback_cache_key = eurocross_ai_translation_cache_key($text, $source, $target, 'frontend_text');
     if ($fallback_cache_key !== $cache_key) {
         $fallback_cached = get_transient($fallback_cache_key);
         if ($fallback_cached !== false && is_string($fallback_cached)) {
-            set_transient($cache_key, $fallback_cached, DAY_IN_SECONDS);
+            set_transient($cache_key, $fallback_cached, MONTH_IN_SECONDS);
 
             return $fallback_cached;
         }
@@ -589,48 +678,27 @@ function eurocross_ai_translate_text($text, $source, $target, $context = '')
         && ! (defined('WP_CLI') && WP_CLI)
         && PHP_SAPI !== 'cli';
 
-    $is_main_content = $context === 'post_content'
-        || $context === 'post_excerpt'
-        || $context === 'product_description'
-        || $context === 'product_short_description'
-        || strpos((string) $context, 'block_') === 0;
+    // While a page renders, only the main content waits for the AI. Everything else (menus, buttons,
+    // footer, WooCommerce labels) is queued and translated in batches in the background, so visitors
+    // never wait for dozens of separate AI calls.
+    if ($is_frontend_render && ! in_array($context, eurocross_ai_synchronous_contexts(), true)) {
+        eurocross_ai_queue_translation($text, $source, $target, $context);
 
-    if ($is_frontend_render && ! $is_main_content && $remote_calls >= 60) {
         return $text;
     }
 
     $response = eurocross_ai_get_api()->translate($text, $source, $target);
-    if ($is_frontend_render && ! $is_main_content) {
-        $remote_calls++;
-    }
 
     if (is_wp_error($response)) {
-        $error_data = $response->get_error_data();
-        $status = is_array($error_data) && isset($error_data['status']) ? absint($error_data['status']) : 0;
-        $message = sanitize_text_field((string) $response->get_error_message());
-
-        eurocross_ai_log('Translation failed', ['error' => $message, 'status' => $status]);
-
-        if (in_array($status, [401, 402, 403, 429], true)) {
-            set_transient(
-                'eurocross_ai_last_api_issue',
-                [
-                    'status' => $status,
-                    'message' => $message,
-                    'time' => time(),
-                ],
-                HOUR_IN_SECONDS
-            );
-            set_transient($cache_key, $text, 15 * MINUTE_IN_SECONDS);
-        } else {
-            set_transient($cache_key, $text, 5 * MINUTE_IN_SECONDS);
-        }
+        eurocross_ai_record_api_failure($response);
+        set_transient($cache_key, $text, eurocross_ai_failure_retry_seconds($response));
 
         return $text;
     }
 
-    $translated = isset($response['data']['translated']) ? (string) $response['data']['translated'] : '';
-    if ($translated === '') {
+    $data = isset($response['data']) && is_array($response['data']) ? $response['data'] : [];
+    $translated = isset($data['translated']) ? (string) $data['translated'] : '';
+    if ($translated === '' || eurocross_ai_is_placeholder_result($data)) {
         set_transient($cache_key, $text, MINUTE_IN_SECONDS);
 
         return $text;
@@ -638,17 +706,242 @@ function eurocross_ai_translate_text($text, $source, $target, $context = '')
 
     delete_transient('eurocross_ai_last_api_issue');
 
+    return eurocross_ai_store_translation($text, $source, $target, $context, $translated);
+}
+
+/**
+ * Contexts translated while the page renders; all other frontend text is translated in background batches.
+ *
+ * @return array<int,string>
+ */
+function eurocross_ai_synchronous_contexts()
+{
+    return ['post_title', 'product_title', 'post_content', 'post_excerpt', 'product_description', 'product_short_description'];
+}
+
+/**
+ * Whether an API result is a demo placeholder ("[German] Add to cart") instead of a real translation.
+ *
+ * @param  array<string,mixed>  $result  Result from the API.
+ * @return bool
+ */
+function eurocross_ai_is_placeholder_result($result)
+{
+    return ! empty($result['demo']) || (isset($result['provider']) && $result['provider'] === 'mock');
+}
+
+/**
+ * Transient key for a cached translation.
+ *
+ * @param  string  $text  Source text.
+ * @param  string  $source  Source language.
+ * @param  string  $target  Target language.
+ * @param  string  $context  Translation context.
+ * @return string
+ */
+function eurocross_ai_translation_cache_key($text, $source, $target, $context)
+{
+    return 'eurocross_translation_'.md5($text.'|'.$source.'|'.$target.'|'.$context);
+}
+
+/**
+ * Sanitize and cache a translation returned by the API.
+ *
+ * @param  string  $text  Source text.
+ * @param  string  $source  Source language.
+ * @param  string  $target  Target language.
+ * @param  string  $context  Translation context.
+ * @param  string  $translated  Translation from the API.
+ * @return string The sanitized translation.
+ */
+function eurocross_ai_store_translation($text, $source, $target, $context, $translated)
+{
     $allow_html = in_array($context, ['product_description', 'product_short_description', 'order_email', 'post_content', 'post_excerpt', 'widget_text', 'term_description'], true)
         || strpos((string) $context, 'block_') === 0;
 
     $translated = $allow_html ? wp_kses_post($translated) : sanitize_text_field($translated);
 
-    set_transient($cache_key, $translated, DAY_IN_SECONDS);
-    if ($fallback_cache_key !== $cache_key) {
-        set_transient($fallback_cache_key, $translated, DAY_IN_SECONDS);
+    set_transient(eurocross_ai_translation_cache_key($text, $source, $target, $context), $translated, MONTH_IN_SECONDS);
+    $fallback_cache_key = eurocross_ai_translation_cache_key($text, $source, $target, 'frontend_text');
+    if ($context !== 'frontend_text') {
+        set_transient($fallback_cache_key, $translated, MONTH_IN_SECONDS);
     }
 
     return $translated;
+}
+
+/**
+ * Remember account-level API problems (no key, unpaid, quota) so the admin sees a notice.
+ *
+ * @param  WP_Error  $error  API error.
+ * @return void
+ */
+function eurocross_ai_record_api_failure($error)
+{
+    $error_data = $error->get_error_data();
+    $status = is_array($error_data) && isset($error_data['status']) ? absint($error_data['status']) : 0;
+    $message = sanitize_text_field((string) $error->get_error_message());
+
+    eurocross_ai_log('Translation failed', ['error' => $message, 'status' => $status]);
+
+    if (in_array($status, [401, 402, 403, 429, 503], true)) {
+        set_transient(
+            'eurocross_ai_last_api_issue',
+            [
+                'status' => $status,
+                'message' => $message,
+                'time' => time(),
+            ],
+            HOUR_IN_SECONDS
+        );
+    }
+}
+
+/**
+ * How long to keep showing the original text after a failed request before retrying.
+ *
+ * @param  WP_Error  $error  API error.
+ * @return int
+ */
+function eurocross_ai_failure_retry_seconds($error)
+{
+    $error_data = $error->get_error_data();
+    $status = is_array($error_data) && isset($error_data['status']) ? absint($error_data['status']) : 0;
+
+    return in_array($status, [401, 402, 403, 429], true) ? 15 * MINUTE_IN_SECONDS : 5 * MINUTE_IN_SECONDS;
+}
+
+/**
+ * Add a string to the background translation queue.
+ *
+ * Strings are collected during the request and written to the queue once, at shutdown.
+ *
+ * @param  string  $text  Source text.
+ * @param  string  $source  Source language.
+ * @param  string  $target  Target language.
+ * @param  string  $context  Translation context.
+ * @return void
+ */
+function eurocross_ai_queue_translation($text, $source, $target, $context)
+{
+    static $registered = false;
+
+    $GLOBALS['eurocross_ai_pending_translations'][md5($text.'|'.$source.'|'.$target.'|'.$context)] = [
+        'text' => $text,
+        'source' => $source,
+        'target' => $target,
+        'context' => $context,
+    ];
+
+    if (! $registered) {
+        $registered = true;
+        add_action('shutdown', 'eurocross_ai_flush_translation_queue', 5);
+    }
+}
+
+/**
+ * Save the strings collected in this request to the queue and start a background batch.
+ *
+ * @return void
+ */
+function eurocross_ai_flush_translation_queue()
+{
+    $pending = isset($GLOBALS['eurocross_ai_pending_translations']) && is_array($GLOBALS['eurocross_ai_pending_translations'])
+        ? $GLOBALS['eurocross_ai_pending_translations']
+        : [];
+
+    if ($pending === []) {
+        return;
+    }
+
+    $queue = get_option('eurocross_ai_translation_queue', []);
+    $queue = is_array($queue) ? $queue : [];
+    $added = false;
+
+    foreach ($pending as $key => $item) {
+        if (! isset($queue[$key]) && count($queue) < EUROCROSS_AI_TRANSLATION_QUEUE_LIMIT) {
+            $queue[$key] = $item;
+            $added = true;
+        }
+    }
+
+    if (! $added) {
+        return;
+    }
+
+    update_option('eurocross_ai_translation_queue', $queue, false);
+
+    if (! wp_next_scheduled(EUROCROSS_AI_BATCH_TRANSLATION_HOOK)) {
+        wp_schedule_single_event(time(), EUROCROSS_AI_BATCH_TRANSLATION_HOOK);
+        if (function_exists('spawn_cron')) {
+            spawn_cron();
+        }
+    }
+}
+
+/**
+ * Translate queued strings in batches. Runs from WP-cron.
+ *
+ * @return void
+ */
+function eurocross_ai_process_translation_queue()
+{
+    if (get_transient('eurocross_ai_batch_lock')) {
+        return;
+    }
+    set_transient('eurocross_ai_batch_lock', 1, 2 * MINUTE_IN_SECONDS);
+
+    $queue = get_option('eurocross_ai_translation_queue', []);
+    $queue = is_array($queue) ? $queue : [];
+    $groups = [];
+
+    foreach (array_slice($queue, 0, 200, true) as $key => $item) {
+        if (! is_array($item) || ! isset($item['text'], $item['source'], $item['target'], $item['context'])) {
+            unset($queue[$key]);
+
+            continue;
+        }
+        $groups[$item['source'].'|'.$item['target']][$key] = $item;
+    }
+
+    $stopped = false;
+
+    foreach ($groups as $group) {
+        foreach (array_chunk($group, 50, true) as $chunk) {
+            $first = reset($chunk);
+            $response = eurocross_ai_get_api()->translate_batch(array_column($chunk, 'text'), $first['source'], $first['target']);
+
+            if (is_wp_error($response)) {
+                eurocross_ai_record_api_failure($response);
+                $stopped = true;
+                break 2;
+            }
+
+            delete_transient('eurocross_ai_last_api_issue');
+            $results = isset($response['data']['results']) && is_array($response['data']['results']) ? array_values($response['data']['results']) : [];
+            $position = 0;
+
+            foreach ($chunk as $key => $item) {
+                $result = isset($results[$position]) && is_array($results[$position]) ? $results[$position] : [];
+                $position++;
+
+                if (! empty($result['success']) && isset($result['translated']) && is_string($result['translated']) && $result['translated'] !== '' && ! eurocross_ai_is_placeholder_result($result)) {
+                    eurocross_ai_store_translation($item['text'], $item['source'], $item['target'], $item['context'], $result['translated']);
+                }
+
+                unset($queue[$key]);
+            }
+        }
+    }
+
+    update_option('eurocross_ai_translation_queue', $queue, false);
+    delete_transient('eurocross_ai_batch_lock');
+
+    if (! $stopped && $queue !== [] && ! wp_next_scheduled(EUROCROSS_AI_BATCH_TRANSLATION_HOOK)) {
+        wp_schedule_single_event(time() + 5, EUROCROSS_AI_BATCH_TRANSLATION_HOOK);
+    } elseif ($stopped && ! wp_next_scheduled(EUROCROSS_AI_BATCH_TRANSLATION_HOOK)) {
+        wp_schedule_single_event(time() + 15 * MINUTE_IN_SECONDS, EUROCROSS_AI_BATCH_TRANSLATION_HOOK);
+    }
 }
 
 /**
@@ -968,6 +1261,10 @@ class EuroCross_AI
         register_deactivation_hook(EUROCROSS_AI_PLUGIN_FILE, [$this, 'deactivate']);
         register_uninstall_hook(EUROCROSS_AI_PLUGIN_FILE, ['EuroCross_AI_Uninstall', 'handle']);
 
+        EuroCross_AI_Language_Urls::register();
+        EuroCross_AI_Visual_Editor::register();
+        EuroCross_AI_Menu_Switcher::register();
+
         $this->register_hooks();
     }
 
@@ -1029,6 +1326,7 @@ class EuroCross_AI
         add_filter('rest_post_dispatch', [$this, 'translate_wc_store_rest_response'], 20, 3);
 
         add_action(EUROCROSS_AI_CRON_HOOK, [$this, 'run_daily_sync']);
+        add_action(EUROCROSS_AI_BATCH_TRANSLATION_HOOK, 'eurocross_ai_process_translation_queue');
 
         add_action('admin_post_eurocross_connect', [$this, 'handle_connect_return']);
         add_action('admin_post_eurocross_start_trial', [$this, 'handle_start_trial']);
@@ -1070,6 +1368,7 @@ class EuroCross_AI
     public function deactivate()
     {
         $this->unschedule_daily_sync();
+        wp_clear_scheduled_hook(EUROCROSS_AI_BATCH_TRANSLATION_HOOK);
     }
 
     /**
@@ -1336,6 +1635,33 @@ class EuroCross_AI
         );
         register_setting(
             'eurocross-general',
+            'eurocross_url_mode',
+            [
+                'type' => 'string',
+                'sanitize_callback' => 'eurocross_ai_sanitize_url_mode',
+                'default' => 'query',
+            ]
+        );
+        register_setting(
+            'eurocross-general',
+            'eurocross_switcher_in_menu',
+            [
+                'type' => 'boolean',
+                'sanitize_callback' => 'eurocross_ai_sanitize_checkbox',
+                'default' => true,
+            ]
+        );
+        register_setting(
+            'eurocross-general',
+            'eurocross_browser_redirect',
+            [
+                'type' => 'boolean',
+                'sanitize_callback' => 'eurocross_ai_sanitize_checkbox',
+                'default' => false,
+            ]
+        );
+        register_setting(
+            'eurocross-general',
             'eurocross_debug',
             [
                 'type' => 'boolean',
@@ -1366,6 +1692,9 @@ class EuroCross_AI
             'eurocross_auto_translate_on_save' => [__('Auto-translate on product save', 'eurocross-ai'), 'field_auto_translate_on_save', 'eurocross_translation'],
             'eurocross_translate_seo' => [__('Translate SEO metadata', 'eurocross-ai'), 'field_translate_seo', 'eurocross_translation'],
             'eurocross_translate_slug' => [__('Translate product URL slugs', 'eurocross-ai'), 'field_translate_slug', 'eurocross_translation'],
+            'eurocross_url_mode' => [__('Language URLs', 'eurocross-ai'), 'field_url_mode', 'eurocross_translation'],
+            'eurocross_switcher_in_menu' => [__('Language menu', 'eurocross-ai'), 'field_switcher_in_menu', 'eurocross_translation'],
+            'eurocross_browser_redirect' => [__('Browser language', 'eurocross-ai'), 'field_browser_redirect', 'eurocross_translation'],
             'eurocross_debug' => [__('Debug logging', 'eurocross-ai'), 'field_debug', 'eurocross_advanced'],
         ];
 
@@ -1666,6 +1995,59 @@ class EuroCross_AI
     }
 
     /**
+     * Language URL structure.
+     *
+     * @return void
+     */
+    public function field_url_mode()
+    {
+        $mode = eurocross_ai_get_option('eurocross_url_mode') === 'directory' ? 'directory' : 'query';
+        $has_pretty_permalinks = (string) get_option('permalink_structure') !== '';
+        $example = untrailingslashit(home_url('/', 'raw'));
+        ?>
+		<fieldset>
+			<label><input type="radio" name="eurocross_url_mode" value="directory"<?php checked($mode, 'directory'); ?><?php disabled(! $has_pretty_permalinks); ?> /> <?php esc_html_e('Language folders (recommended for SEO)', 'eurocross-ai'); ?> <code><?php echo esc_html($example.'/fr/'); ?></code></label><br />
+			<label><input type="radio" name="eurocross_url_mode" value="query"<?php checked($mode, 'query'); ?> /> <?php esc_html_e('Query parameter', 'eurocross-ai'); ?> <code><?php echo esc_html($example.'/?eurocross_lang=fr'); ?></code></label>
+		</fieldset>
+		<p class="description">
+			<?php
+            if ($has_pretty_permalinks) {
+                esc_html_e('Language folders give each language its own clean URL for Google. Old ?eurocross_lang= links are redirected automatically.', 'eurocross-ai');
+            } else {
+                esc_html_e('Language folders need pretty permalinks. Choose a structure other than "Plain" under Settings > Permalinks first.', 'eurocross-ai');
+            }
+        ?>
+		</p>
+		<?php
+    }
+
+    /**
+     * Menu language switcher checkbox.
+     *
+     * @return void
+     */
+    public function field_switcher_in_menu()
+    {
+        ?>
+		<label><input type="checkbox" name="eurocross_switcher_in_menu" value="1"<?php checked(eurocross_ai_is_enabled('eurocross_switcher_in_menu')); ?> /> <?php esc_html_e('Add a language item to your main navigation menu.', 'eurocross-ai'); ?></label>
+		<p class="description"><?php esc_html_e('It appears as a normal menu link with a dropdown of your languages and uses your theme\'s own styles. Turn this off if you prefer to place the [eurocross_language_switcher] shortcode or widget yourself.', 'eurocross-ai'); ?></p>
+		<?php
+    }
+
+    /**
+     * Browser language redirect checkbox.
+     *
+     * @return void
+     */
+    public function field_browser_redirect()
+    {
+        ?>
+		<label><input type="checkbox" name="eurocross_browser_redirect" value="1"<?php checked(eurocross_ai_is_enabled('eurocross_browser_redirect')); ?> /> <?php esc_html_e('Send first-time visitors to the language their browser prefers.', 'eurocross-ai'); ?></label>
+		<p class="description"><?php esc_html_e('Happens once per visitor and only for languages in your plan. Search engines are never redirected, and a visitor who picks another language keeps their choice. If you use full-page caching, exclude visitors without the eurocross_locale cookie from the cache.', 'eurocross-ai'); ?></p>
+		<?php
+    }
+
+    /**
      * Debug checkbox.
      *
      * @return void
@@ -1917,7 +2299,7 @@ class EuroCross_AI
 				</section>
 
 				<?php
-                $saas_base = untrailingslashit((string) eurocross_ai_get_option('eurocross_api_url'));
+			    $saas_base = untrailingslashit((string) eurocross_ai_get_option('eurocross_api_url'));
 			    if ($saas_base === '') {
 			        $saas_base = 'https://eurocross-ai.kadetech.online';
 			    }
@@ -2229,12 +2611,32 @@ class EuroCross_AI
                 'locale' => $target,
                 'sourceLocale' => $source,
                 'languages' => eurocross_ai_get_languages(),
+                'languageUrls' => $this->language_switch_urls(),
                 'canEdit' => current_user_can('manage_options') ? true : false,
                 'chatbotEnabled' => eurocross_ai_is_enabled('eurocross_chatbot_enabled') ? true : false,
                 'strings' => $strings,
                 'wcPatches' => $wcPatches,
             ]
         );
+    }
+
+    /**
+     * URL of the current page in each available language, for the switcher.
+     *
+     * @return array<string,string>
+     */
+    private function language_switch_urls()
+    {
+        $urls = [];
+
+        foreach (eurocross_ai_get_languages() as $language) {
+            $code = isset($language['code']) ? eurocross_ai_sanitize_language_code($language['code']) : '';
+            if ($code !== '') {
+                $urls[$code] = esc_url_raw($this->get_localized_current_url($code));
+            }
+        }
+
+        return $urls;
     }
 
     /**
@@ -2345,20 +2747,7 @@ class EuroCross_AI
      */
     private function get_localized_current_url($lang = '')
     {
-        $scheme = is_ssl() ? 'https' : 'http';
-        $host = isset($_SERVER['HTTP_HOST']) ? sanitize_text_field(wp_unslash($_SERVER['HTTP_HOST'])) : wp_parse_url(home_url(), PHP_URL_HOST);
-        $request_uri = isset($_SERVER['REQUEST_URI']) ? sanitize_text_field(wp_unslash($_SERVER['REQUEST_URI'])) : '/';
-        $url = $scheme.'://'.$host.$request_uri;
-        $url = remove_query_arg(['eurocross_lang', 'lang'], $url);
-
-        $lang = eurocross_ai_sanitize_language_code($lang);
-        $source = $this->get_source_locale();
-
-        if ($lang !== '' && $lang !== $source) {
-            $url = add_query_arg('eurocross_lang', $lang, $url);
-        }
-
-        return $url;
+        return EuroCross_AI_Language_Urls::url_for_current_request($lang);
     }
 
     /**
@@ -2370,6 +2759,11 @@ class EuroCross_AI
     public function propagate_language_url($url)
     {
         if (is_admin() || wp_doing_ajax() || (defined('REST_REQUEST') && REST_REQUEST) || ! is_string($url) || $url === '') {
+            return $url;
+        }
+
+        // In /fr/ mode, EuroCross_AI_Language_Urls::filter_home_url() adds the prefix instead.
+        if (EuroCross_AI_Language_Urls::is_directory_mode()) {
             return $url;
         }
 
@@ -2462,6 +2856,11 @@ class EuroCross_AI
     public function translate_rendered_block($block_content, $block)
     {
         if (! $this->should_translate_frontend() || ! is_string($block_content) || trim($block_content) === '') {
+            return $block_content;
+        }
+
+        // Language names in the menu switcher are shown in their own language and are never translated.
+        if (is_array($block) && EuroCross_AI_Menu_Switcher::is_language_block($block)) {
             return $block_content;
         }
 
@@ -2751,6 +3150,10 @@ class EuroCross_AI
             return $translation;
         }
 
+        if (EuroCross_AI_Visual_Editor::is_building_ui()) {
+            return $translation;
+        }
+
         $in_progress = true;
         try {
 
@@ -2776,6 +3179,13 @@ class EuroCross_AI
             }
 
             $allowed = isset($allow[$text]) || isset($allow[$translation]);
+
+            // Strings loaded while WordPress boots (theme feature labels, country lists, settings) are never shown
+            // on the page, so translating them only burns AI quota. Visible UI strings are fetched after wp_head starts.
+            if (! $allowed && ! did_action('wp_head')) {
+                return $translation;
+            }
+
             $shielded = $translation;
             $placeholders = [];
             if (! $allowed) {
@@ -3321,6 +3731,12 @@ class EuroCross_AI
         }
 
         if (! empty($term->eurocross_translated)) {
+            return $term;
+        }
+
+        // Internal taxonomies (product_visibility, product_type, …) hold machine names that visitors never see.
+        $taxonomy = isset($term->taxonomy) ? get_taxonomy((string) $term->taxonomy) : false;
+        if (! $taxonomy || empty($taxonomy->public) || empty($taxonomy->show_ui)) {
             return $term;
         }
 

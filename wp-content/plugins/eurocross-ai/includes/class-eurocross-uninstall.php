@@ -33,6 +33,7 @@ class EuroCross_AI_Uninstall
         if (function_exists('wp_clear_scheduled_hook')) {
             wp_clear_scheduled_hook('eurocross_ai_daily_sync');
             wp_clear_scheduled_hook('eurocross_ai_translate_product');
+            wp_clear_scheduled_hook('eurocross_ai_process_translation_queue');
         }
 
         if (function_exists('flush_rewrite_rules')) {
