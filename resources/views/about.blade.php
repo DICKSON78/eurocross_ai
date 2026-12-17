@@ -23,7 +23,7 @@
     <div class="mx-auto max-w-2xl">
         <span class="text-xs font-semibold uppercase tracking-[0.2em] text-rose-500">Our story</span>
         <h2 class="ec-display mt-4 text-3xl">Built for ambitious store owners.</h2>
-        <p class="mt-6 text-base leading-8 text-plum-900/70">EuroCross helps WooCommerce store owners reach European customers by translating product titles and descriptions into up to 15 languages, with a responsive switcher and cached, server-side delivery.</p>
+        <p class="mt-6 text-base leading-8 text-plum-900/70">EuroCross helps WooCommerce store owners reach European customers by translating product titles and descriptions into up to 30 languages, with a responsive switcher and cached, server-side delivery.</p>
         <p class="mt-5 text-base leading-8 text-plum-900/55">Our mission is to make multilingual selling simple: connect your store, choose your languages, and keep your catalog readable in every market.</p>
     </div>
     <div class="mt-14 grid gap-5 sm:grid-cols-3">

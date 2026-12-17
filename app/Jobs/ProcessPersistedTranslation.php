@@ -40,6 +40,12 @@ class ProcessPersistedTranslation implements ShouldBeUnique, ShouldQueue
             return;
         }
 
+        $translator = $translationService->for($translation->shop);
+
+        if ($translator->isDemoMode()) {
+            throw new RuntimeException('The translation service is not configured yet.');
+        }
+
         DB::transaction(function () use ($translation, $job): void {
             $claimed = EuroCrossTranslation::query()
                 ->whereKey($translation->id)
@@ -53,9 +59,7 @@ class ProcessPersistedTranslation implements ShouldBeUnique, ShouldQueue
             $job->markProcessing();
         });
 
-        $result = $translationService
-            ->for($translation->shop)
-            ->translate($translation->source_text, $translation->target_locale, $translation->source_locale);
+        $result = $translator->translate($translation->source_text, $translation->target_locale, $translation->source_locale);
 
         if (! ($result['success'] ?? false)) {
             throw new RuntimeException((string) ($result['error'] ?? 'Translation provider failed.'));

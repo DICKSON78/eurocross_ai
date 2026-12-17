@@ -3,7 +3,7 @@
 <head>
     @php
         $ecTitle = trim($__env->yieldContent('title')) ?: 'EuroCross | Translate Your Store, Grow Everywhere';
-        $ecDesc = trim($__env->yieldContent('description')) ?: 'EuroCross translates WooCommerce product titles and descriptions into 15 languages with a responsive language switcher.';
+        $ecDesc = trim($__env->yieldContent('description')) ?: 'EuroCross translates WooCommerce product titles and descriptions into 30 languages with a responsive language switcher.';
     @endphp
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -171,7 +171,7 @@
         </div>
         <div class="mt-12 flex flex-col gap-3 border-t border-white/10 pt-6 text-xs text-white/40 sm:flex-row sm:items-center sm:justify-between">
             <p>© {{ date('Y') }} EuroCross. All rights reserved.</p>
-            <p><i class="fa-solid fa-globe mr-1 text-rose-400" aria-hidden="true"></i>15 languages supported</p>
+            <p><i class="fa-solid fa-globe mr-1 text-rose-400" aria-hidden="true"></i>30 languages supported</p>
         </div>
     </div>
 </footer>

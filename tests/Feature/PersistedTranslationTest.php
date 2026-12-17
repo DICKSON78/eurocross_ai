@@ -141,8 +141,7 @@ class PersistedTranslationTest extends TestCase
 
     public function test_job_completes_translation_and_tracks_usage(): void
     {
-        config()->set('services.openai.key', null);
-        config()->set('services.deepl.key', null);
+        $this->fakeAiAnswer('Bonjour le monde');
 
         $shop = EuroCrossSettings::factory()->create();
         $translation = EuroCrossTranslation::factory()->for($shop, 'shop')->create([
@@ -158,10 +157,32 @@ class PersistedTranslationTest extends TestCase
         $fresh = $translation->fresh();
 
         $this->assertSame('completed', $fresh->status);
-        $this->assertNotNull($fresh->translated_text);
-        $this->assertSame('mock', $fresh->provider);
+        $this->assertSame('Bonjour le monde', $fresh->translated_text);
+        $this->assertSame('openai', $fresh->provider);
         $this->assertSame('completed', $job->fresh()->status);
         $this->assertDatabaseCount('eurocross_translation_usage', 1);
+    }
+
+    public function test_job_never_stores_demo_labels_when_no_ai_key_is_configured(): void
+    {
+        config()->set('services.openai.key', null);
+        config()->set('services.deepl.key', null);
+
+        $translation = EuroCrossTranslation::factory()->for(EuroCrossSettings::factory(), 'shop')->create([
+            'source_text' => 'Hello world',
+            'target_locale' => 'fr',
+        ]);
+        $job = EuroCrossTranslationJob::factory()->for($translation, 'translation')->create();
+
+        try {
+            (new ProcessPersistedTranslation($translation->id, $job->id))->handle(app(TranslationService::class));
+            $this->fail('The job must not complete without an AI provider.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('not configured', $exception->getMessage());
+        }
+
+        $this->assertNull($translation->fresh()->translated_text);
+        $this->assertDatabaseCount('eurocross_translation_usage', 0);
     }
 
     public function test_failed_job_marks_translation_and_job_failed(): void
@@ -197,8 +218,7 @@ class PersistedTranslationTest extends TestCase
 
     public function test_store_reserves_words_and_commits_after_successful_job(): void
     {
-        config()->set('services.openai.key', null);
-        config()->set('services.deepl.key', null);
+        $this->fakeAiAnswer('Bonjour le monde');
         Queue::fake();
         $this->authenticate('ecx_live_reserve_token');
 
@@ -332,5 +352,15 @@ class PersistedTranslationTest extends TestCase
         $this->withHeaders(['X-API-Key' => $token]);
 
         return $settings;
+    }
+
+    private function fakeAiAnswer(string $content): void
+    {
+        config()->set('services.openai.key', 'test-openai-key');
+        config()->set('services.deepl.key', null);
+        Http::fake(['*/chat/completions' => Http::response([
+            'choices' => [['message' => ['content' => $content]]],
+            'usage' => ['total_tokens' => 10],
+        ])]);
     }
 }

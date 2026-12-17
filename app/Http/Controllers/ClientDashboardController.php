@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\UpdateTranslationPreferencesRequest;
 use App\Models\EuroCrossAuditLog;
 use App\Models\EuroCrossChatMessage;
 use App\Models\EuroCrossManualPayment;
@@ -11,6 +12,7 @@ use App\Models\EuroCrossTranslationUsage;
 use App\Models\EuroCrossVatSettings;
 use App\Models\EuroCrossWebhook;
 use App\Models\User;
+use App\Services\TranslationService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -51,6 +53,34 @@ class ClientDashboardController extends Controller
                 'settings' => ['fa-gear', 'Settings'],
             ],
         ], $data));
+    }
+
+    public function __construct(private TranslationService $translationService) {}
+
+    public function updateTranslationPreferences(UpdateTranslationPreferencesRequest $request): RedirectResponse
+    {
+        $settings = $this->settings();
+        $validated = $request->validated();
+        $oldValues = $settings->only(['target_languages', 'glossary_terms']);
+
+        $settings->forceFill([
+            'target_languages' => array_values($validated['target_languages']),
+            'glossary_terms' => array_values($validated['glossary_terms'] ?? []),
+        ])->save();
+
+        EuroCrossAuditLog::create([
+            'shop_id' => $settings->id,
+            'action' => 'translation_preferences_updated',
+            'entity_type' => 'eurocross_settings',
+            'entity_id' => $settings->id,
+            'old_value' => json_encode($oldValues),
+            'new_value' => json_encode($settings->only(['target_languages', 'glossary_terms'])),
+            'ip_address' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
+
+        return redirect()->route('dashboard.module', 'translation')
+            ->with('status', 'Translation preferences saved. In WordPress, open EuroCross AI > Settings and click "Refresh plan and languages" to apply them now (otherwise they update within 12 hours).');
     }
 
     public function generateKey(Request $request): RedirectResponse
@@ -112,6 +142,9 @@ class ClientDashboardController extends Controller
         return [
             'usage' => EuroCrossTranslationUsage::where('shop_id', $settings->id)
                 ->latest('usage_date')->limit(30)->get(),
+            'availableLanguages' => $this->translationService->languages(),
+            'selectedLanguageCodes' => array_column($this->translationService->allowedLanguages($settings), 'code'),
+            'languageLimit' => $settings->planLanguageLimit(),
         ];
     }
 

@@ -26,10 +26,13 @@
             </button>
         </div>
     </div>
-    <label class="flex cursor-pointer items-center gap-2 pt-1">
-        <input type="checkbox" name="remember" value="1" class="h-4 w-4 rounded border-plum-900/20 text-ec-primary focus:ring-ec-primary/30">
-        <span class="text-sm text-plum-900/60">Remember me</span>
-    </label>
+    <div class="flex items-center justify-between gap-3 pt-1">
+        <label class="flex cursor-pointer items-center gap-2">
+            <input type="checkbox" name="remember" value="1" class="h-4 w-4 rounded border-plum-900/20 text-ec-primary focus:ring-ec-primary/30">
+            <span class="text-sm text-plum-900/60">Remember me</span>
+        </label>
+        <a href="{{ route('password.request') }}" class="text-sm font-semibold text-ec-primary hover:underline">Forgot password?</a>
+    </div>
     <button type="submit" class="w-full rounded-xl bg-ec-primary px-5 py-2.5 text-sm font-bold uppercase tracking-wide text-white shadow-md transition hover:bg-ec-dark hover:shadow-lg">Sign in</button>
 
     <div class="my-6 flex items-center gap-3"><span class="h-px flex-1 bg-plum-900/8"></span><span class="text-[11px] font-semibold uppercase tracking-wider text-plum-900/35">or</span><span class="h-px flex-1 bg-plum-900/8"></span></div>

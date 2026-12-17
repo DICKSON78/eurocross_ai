@@ -4,6 +4,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BillingController;
 use App\Http\Controllers\ClientDashboardController;
 use App\Http\Controllers\ConnectController;
+use App\Http\Controllers\PasswordResetController;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'welcome')->name('home');
@@ -26,6 +27,17 @@ Route::post('/auth/firebase', [AuthController::class, 'firebaseLogin'])->name('a
 Route::get('/auth/google', [AuthController::class, 'redirectToGoogle'])->name('auth.google');
 Route::get('/auth/google/callback', [AuthController::class, 'handleGoogleCallback']);
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+
+Route::middleware('guest')->group(function (): void {
+    Route::get('/forgot-password', [PasswordResetController::class, 'showRequestForm'])->name('password.request');
+    Route::post('/forgot-password', [PasswordResetController::class, 'sendResetLink'])
+        ->middleware('throttle:6,1')
+        ->name('password.email');
+    Route::get('/reset-password/{token}', [PasswordResetController::class, 'showResetForm'])->name('password.reset');
+    Route::post('/reset-password', [PasswordResetController::class, 'reset'])
+        ->middleware('throttle:6,1')
+        ->name('password.update');
+});
 
 Route::get('/connect/start', [ConnectController::class, 'start'])->name('connect.start');
 
@@ -50,6 +62,8 @@ Route::middleware('auth')->group(function (): void {
 
     Route::get('/dashboard', [ClientDashboardController::class, 'index'])->name('dashboard');
     Route::get('/dashboard/{module}', [ClientDashboardController::class, 'index'])->name('dashboard.module');
+    Route::post('/dashboard/translation/preferences', [ClientDashboardController::class, 'updateTranslationPreferences'])
+        ->name('dashboard.translation.preferences');
     Route::post('/dashboard/keys', [ClientDashboardController::class, 'generateKey'])->name('dashboard.keys.generate');
 });
 

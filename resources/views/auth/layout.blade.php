@@ -28,7 +28,7 @@
             <h2 class="ec-display mt-4 text-4xl tracking-tight text-white sm:text-5xl">
                 Give your store a<br><span class="text-rose-400">bigger world.</span>
             </h2>
-            <p class="mt-5 max-w-lg text-sm leading-7 text-white/60 sm:text-base">Start your 7-day free trial. Translate WooCommerce products into 15 languages with a simple language switcher.</p>
+            <p class="mt-5 max-w-lg text-sm leading-7 text-white/60 sm:text-base">Start your 7-day free trial. Translate WooCommerce products into 30 languages with a simple language switcher.</p>
 
             <a href="{{ config('payment.gumroad.checkout_starter') }}" class="ec-action mt-7 !bg-rose-500 hover:!bg-rose-400">
                 Start free trial <i class="fa-solid fa-arrow-right text-xs" aria-hidden="true"></i>

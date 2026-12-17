@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Features | EuroCross')
-@section('description', 'Explore EuroCross features: AI product translation, 15 languages, a responsive switcher, WooCommerce support, usage analytics and security controls.')
+@section('description', 'Explore EuroCross features: AI product translation, 30 languages, a responsive switcher, WooCommerce support, usage analytics and security controls.')
 
 @section('content')
 
@@ -28,7 +28,7 @@
     </div>
     <div class="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         @foreach ([
-            ['fa-language','Smart translation','Context-aware translations for product titles and descriptions across 15 languages.'],
+            ['fa-language','Smart translation','Context-aware translations for product titles and descriptions across 30 languages.'],
             ['fa-globe','Language management','Choose allowed languages and give shoppers a responsive language switcher.'],
             ['fa-cart-shopping','WooCommerce focus','Works with the product fields WooCommerce already uses, without changing prices or stock.'],
             ['fa-bolt','Caching','Translated text is cached locally so repeat page views stay fast.'],
@@ -77,7 +77,7 @@
             <p class="ec-lead mt-3">Go further with less work — and keep every market in sync.</p>
         </div>
         <div class="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            @foreach ([['15','Languages','Reach customers in their own language.'],['3–15','Per plan','Choose the language count that fits your store.'],['60–1,000','Requests/min','Plans that scale with your catalogue.'],['7 days','Free trial','Try translation before subscribing.']] as $stat)
+            @foreach ([['30','Languages','Pick the ones your customers speak.'],['3–15','Per plan','Choose the language count that fits your store.'],['60–1,000','Requests/min','Plans that scale with your catalogue.'],['7 days','Free trial','Try translation before subscribing.']] as $stat)
                 <div class="ec-tile text-center"><div class="ec-stat-value">{{ $stat[0] }}</div><h3 class="mt-2 text-sm font-semibold text-plum-900">{{ $stat[1] }}</h3><p class="mt-1 text-xs text-plum-900/50">{{ $stat[2] }}</p></div>
             @endforeach
         </div>

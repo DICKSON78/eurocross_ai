@@ -23,7 +23,7 @@
     <div class="mx-auto grid max-w-3xl gap-4">
         @foreach ([
             ['How does the free trial work?','Every plan includes 7 days free. No credit card needed to start.'],
-            ['Which languages are supported?','15 languages: English, French, German, Spanish, Italian, Portuguese, Dutch, Arabic, Chinese, Japanese, Swedish, Danish, Finnish, Polish and Greek. Your plan controls how many you can enable.'],
+            ['Which languages are supported?','30 languages, including every major EU language plus Arabic, Chinese, Japanese, Korean, Turkish, Ukrainian, Russian and Norwegian. You choose which ones to enable in your dashboard; your plan controls how many.'],
             ['How does billing work?','Monthly subscriptions through Gumroad. Cancel anytime from your Gumroad account.'],
             ['Is VAT handled?','Optional VAT tools provide VAT treatment information and VIES validation. They do not provide legal advice or guarantee tax compliance.'],
             ['Can I change plans?','Yes. Cancel your current plan and subscribe to another; access continues until period end.'],

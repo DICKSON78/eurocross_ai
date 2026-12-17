@@ -8,6 +8,7 @@ use App\Services\TranslationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 
 class TranslationController extends Controller
@@ -59,7 +60,12 @@ class TranslationController extends Controller
             return $quotaError;
         }
 
-        $result = $this->translationService->for($settings)->translate($text, $targetLang, $sourceLang);
+        $translator = $this->translationService->for($settings);
+        if ($translator->isDemoMode()) {
+            return $this->notConfigured();
+        }
+
+        $result = $translator->translate($text, $targetLang, $sourceLang);
 
         if (! ($result['success'] ?? false)) {
             return response()->json([
@@ -111,19 +117,32 @@ class TranslationController extends Controller
             return $quotaError;
         }
 
-        $result = $this->translationService->for($settings)->batchTranslate($texts, $targetLang, $sourceLang);
+        $translator = $this->translationService->for($settings);
+        if ($translator->isDemoMode()) {
+            return $this->notConfigured();
+        }
 
-        if (! ($result['success'] ?? false)) {
+        $result = $translator->batchTranslate($texts, $targetLang, $sourceLang);
+
+        $successfulIndexes = array_keys(array_filter(
+            (array) ($result['results'] ?? []),
+            fn (mixed $item): bool => is_array($item) && ($item['success'] ?? false),
+        ));
+
+        if ($successfulIndexes === []) {
             return response()->json([
                 'success' => false,
                 'error' => implode(' | ', $result['errors'] ?? ['Batch translation failed.']),
             ], 502);
         }
 
+        // Only strings that were actually translated count against the monthly allowance.
+        $translatedWords = array_sum(array_map(fn (int $index): int => $this->countWords($texts[$index]), $successfulIndexes));
+
         $settings->trackUsage(
             (int) ($result['total_tokens'] ?? 0),
-            count($texts),
-            $wordCount,
+            count($successfulIndexes),
+            $translatedWords,
             (float) ($result['total_cost'] ?? 0),
         );
 
@@ -134,11 +153,26 @@ class TranslationController extends Controller
                 'target_language' => $targetLang,
                 'source_language' => $sourceLang,
                 'total_texts' => (int) ($result['total_texts'] ?? count($texts)),
+                'translated_texts' => count($successfulIndexes),
+                'errors' => array_values((array) ($result['errors'] ?? [])),
                 'total_tokens' => (int) ($result['total_tokens'] ?? 0),
                 'total_cost' => (float) ($result['total_cost'] ?? 0),
                 'provider' => $result['provider'] ?? 'unknown',
             ],
         ]);
+    }
+
+    /**
+     * Without an AI provider the service only labels text ("[German] ..."), which must never reach a live store.
+     */
+    private function notConfigured(): JsonResponse
+    {
+        Log::error('EuroCross has no AI provider key configured; translation requests are being refused.');
+
+        return response()->json([
+            'success' => false,
+            'error' => 'The translation service is not configured yet. Your store keeps showing its original text.',
+        ], 503);
     }
 
     /**

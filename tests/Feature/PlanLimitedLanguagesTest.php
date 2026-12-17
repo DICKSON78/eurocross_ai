@@ -22,7 +22,7 @@ class PlanLimitedLanguagesTest extends TestCase
             ->assertJsonPath('meta.limits.languages', 10)
             ->assertJsonPath('meta.limits.chatbot', false)
             ->assertJsonCount(10, 'data')
-            ->assertJsonCount(15, 'all_languages')
+            ->assertJsonCount(30, 'all_languages')
             ->assertJsonPath('data.0.code', 'en')
             ->assertJsonPath('data.9.code', 'ja');
     }

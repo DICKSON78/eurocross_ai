@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Home | EuroCross')
-@section('description', 'EuroCross translates WooCommerce product titles and descriptions into 15 languages with a responsive language switcher. Start your 7-day free trial.')
+@section('description', 'EuroCross translates WooCommerce product titles and descriptions into 30 languages with a responsive language switcher. Start your 7-day free trial.')
 
 @push('head')
     <script src="https://gumroad.com/js/gumroad.js"></script>
@@ -15,7 +15,7 @@
     <div class="ec-wrap relative grid items-center gap-14 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16">
         <div class="ec-scroll-reveal">
             <h1 class="ec-display text-[2.9rem] sm:text-6xl lg:text-[4.1rem]">
-                Your store, in<br><span class="text-rose-500">15 languages.</span>
+                Your store, in<br><span class="text-rose-500">30 languages.</span>
             </h1>
             <p class="ec-lead mt-6 max-w-xl">Translate WooCommerce product titles and descriptions automatically, then let shoppers switch languages with one click.</p>
             <div class="mt-9 flex flex-wrap gap-3">
@@ -94,7 +94,7 @@
     </div>
     <div class="mt-12 grid gap-5 md:grid-cols-3">
         @foreach ([
-            ['fa-language','Speak their language','Context-aware translations across 15 languages for product titles and descriptions.'],
+            ['fa-language','Speak their language','Context-aware translations across 30 languages for product titles and descriptions.'],
             ['fa-globe','Switch with ease','A responsive language switcher that remembers each shopper’s choice.'],
             ['fa-bolt','Stay fast','Cached translations and server-side requests keep the storefront responsive.'],
         ] as $i => $card)
@@ -139,7 +139,7 @@
         <div>
             <span class="text-xs font-semibold uppercase tracking-[0.2em] text-rose-400">Ready when you are</span>
             <h2 class="ec-display mt-4 text-3xl sm:text-5xl">Give your store a bigger world.</h2>
-            <p class="mt-5 max-w-xl text-base leading-8 text-white/60">Start free today. Translate your WooCommerce products into 15 languages and give shoppers a simple way to switch.</p>
+            <p class="mt-5 max-w-xl text-base leading-8 text-white/60">Start free today. Translate your WooCommerce products into 30 languages and give shoppers a simple way to switch.</p>
             <a href="{{ config('payment.gumroad.checkout_starter') }}" class="ec-action !bg-rose-500 mt-8 !hover:!bg-rose-400">Start free trial <i class="fa-solid fa-arrow-right text-xs" aria-hidden="true"></i></a>
         </div>
         <div class="rounded-3xl bg-cream/10 p-6 ring-1 ring-white/10 backdrop-blur-sm">

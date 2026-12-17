@@ -2,13 +2,15 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Prunable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class EuroCrossWebhook extends Model
 {
-    use HasFactory;
+    use HasFactory, Prunable;
 
     protected $table = 'eurocross_webhooks';
 
@@ -40,6 +42,18 @@ class EuroCrossWebhook extends Model
             'last_retry_at' => 'datetime',
             'retry_count' => 'integer',
         ];
+    }
+
+    /**
+     * Processed webhooks older than 180 days. Unprocessed rows stay for manual review.
+     *
+     * @return Builder<EuroCrossWebhook>
+     */
+    public function prunable(): Builder
+    {
+        return static::query()
+            ->where('processed', true)
+            ->where('created_at', '<', now()->subDays(180));
     }
 
     public function shop(): BelongsTo

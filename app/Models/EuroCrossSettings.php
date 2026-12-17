@@ -19,6 +19,8 @@ class EuroCrossSettings extends Model
         'user_id',
         'api_key',
         'locale',
+        'target_languages',
+        'glossary_terms',
         'plan',
         'trial',
         'trial_started_at',
@@ -48,6 +50,8 @@ class EuroCrossSettings extends Model
     }
 
     protected $casts = [
+        'target_languages' => 'array',
+        'glossary_terms' => 'array',
         'trial' => 'boolean',
         'trial_started_at' => 'datetime',
         'trial_expires' => 'datetime',

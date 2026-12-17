@@ -45,6 +45,30 @@
             </div>
         </div>
     @elseif ($module === 'translation')
+        <form method="POST" action="{{ route('dashboard.translation.preferences') }}" class="table-card">
+            @csrf
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-plum-900/6 px-6 py-4">
+                <h2 class="text-sm font-bold text-plum-900">Store languages</h2>
+                <span class="text-xs text-plum-900/40">Your plan includes up to {{ $languageLimit > 0 ? $languageLimit : 'unlimited' }} languages, including your store's own language</span>
+            </div>
+            <div class="grid gap-2 px-6 py-5 sm:grid-cols-3 lg:grid-cols-5">
+                @foreach ($availableLanguages as $language)
+                    <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-plum-900/8 px-3 py-2 text-sm hover:bg-plum-900/[0.02]">
+                        <input type="checkbox" name="target_languages[]" value="{{ $language['code'] }}" @checked(in_array($language['code'], old('target_languages', $selectedLanguageCodes), true)) class="h-4 w-4 rounded border-plum-900/20 text-ec-primary focus:ring-ec-primary/30">
+                        <span class="font-semibold text-plum-900">{{ $language['name'] }}</span>
+                        <span class="text-xs text-plum-900/40">{{ $language['native_name'] }}</span>
+                    </label>
+                @endforeach
+            </div>
+            <div class="border-t border-plum-900/6 px-6 py-5">
+                <label for="glossary_terms" class="block text-sm font-bold text-plum-900">Never translate these terms</label>
+                <p class="mt-1 text-xs text-plum-900/50">Brand names, product lines or model names, one per line. They stay exactly as written in every language.</p>
+                <textarea id="glossary_terms" name="glossary_terms" rows="4" placeholder="EcoWave&#10;AirFlex Pro" class="portal-input mt-3">{{ implode("\n", (array) old('glossary_terms', $settings->glossary_terms ?? [])) }}</textarea>
+            </div>
+            <div class="flex justify-end border-t border-plum-900/6 px-6 py-4">
+                <button type="submit" class="portal-btn" style="background:#7C0E44;">Save preferences</button>
+            </div>
+        </form>
         <div class="table-card">
             <div class="flex items-center justify-between border-b border-plum-900/6 px-6 py-4"><h2 class="text-sm font-bold text-plum-900">Usage history</h2><span class="text-xs text-plum-900/40">Last 30 days</span></div>
             <div class="overflow-x-auto"><table class="w-full text-sm"><thead class="bg-plum-900/[0.03]"><tr>
